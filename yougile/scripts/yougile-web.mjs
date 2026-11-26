@@ -8,6 +8,7 @@
 //
 // Credentials: ~/.yougile/<account>.web.json = {userId, key, email}, mode 600. The profile is
 // chosen by --account <name>, else YOUGILE_WEB_ACCOUNT, else YOUGILE_ACCOUNT, else "default".
+// YOUGILE_WEB_KEY_FILE=<path> overrides the profile path entirely (a bot keeping its key elsewhere).
 // The web key is NOT the API v2 key: it is a full session key of the account. Never print it.
 //
 // Every invocation downloads the whole data snapshot once (~26 MB, 1.5-3 s) and works from it.
@@ -101,7 +102,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const account = f1('account') || process.env.YOUGILE_WEB_ACCOUNT || process.env.YOUGILE_ACCOUNT || 'default';
 if (!/^[A-Za-z0-9._-]+$/.test(account) || account.startsWith('.')) die('bad account name: ' + account);
 const CONFIG_DIR = path.join(os.homedir(), '.yougile');
-const CRED_PATH = path.join(CONFIG_DIR, `${account}.web.json`);
+// YOUGILE_WEB_KEY_FILE — explicit key file instead of the profile (bots with their own key elsewhere).
+const CRED_PATH = process.env.YOUGILE_WEB_KEY_FILE || path.join(CONFIG_DIR, `${account}.web.json`);
 
 function loadCreds() {
   let c;
