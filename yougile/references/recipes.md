@@ -57,9 +57,10 @@ python3 scripts/yougile.py tasks comment --id SAI-515 \
   be clicked and enlarged; `<img src>` in `textHtml` is displayed but not clickable. With images
   `--html` is dropped - formatting next to an attachment is untested. Uploaded files open only
   for signed-in users.
-- **A sent message cannot be edited.** `PUT /chats/{taskId}/messages/{id}` rejects `text` and
-  `textHtml` (`property text should not exist`). Fix a broken one by posting a corrected copy and
-  sending `{"deleted": true}` to the old one.
+- **API v2 cannot edit a sent message.** `PUT /chats/{taskId}/messages/{id}` rejects `text` and
+  `textHtml` (`property text should not exist`). Either post a corrected copy and send
+  `{"deleted": true}` to the old one, or rewrite it in place with the web script:
+  `yougile-web.mjs edit-msg <taskId> <messageId> "..."` (plain text; see `web-api.md`).
 - The API read-back returns only `text`, so do not "verify" formatting
   by re-reading the message - it will look like it was dropped when it was not.
 - `label` puts a short tag on the message **and pins it**: every labelled message is collected in
@@ -67,14 +68,15 @@ python3 scripts/yougile.py tasks comment --id SAI-515 \
   routine messages (e.g. a bot writing from a person's key) put the signature in the text.
 - **Formatting and attachments do not mix:** with `textHtml` the app shows only it, and the
   `/root/#file:` attachments in `text` disappear.
-- **Mentions cannot be created through the API.** A real mention made in the app is stored as a
+- **Mentions cannot be created through API v2.** A real mention made in the app is stored as a
   chunk next to the text:
   `"properties": {"params": {"chunks": [{"type": "user", "replacement": "@Федор", "data": {"userId": "<id>"}}]}}`.
   `POST` rejects `properties` and `mentions` (`property ... should not exist`); `@Name` in `text`
   and mention-like markup in `textHtml` are saved with `chunks: []` - plain text, nobody is
-  notified. When the user wants someone tagged, post the message without pretending the tag works
-  and ask the user to add a one-line mention from the app. To check whether a message really
-  tags someone, read it back and look for a `type: "user"` chunk.
+  notified. When the user wants someone tagged, send the message through the web script:
+  `yougile-web.mjs msg <taskId> "... @<userId> ..."` - it writes the chunk and adds the person to
+  the chat participants, exactly like the app (plain text only, no `textHtml`; see `web-api.md`).
+  To check whether a message really tags someone, read it back and look for a `type: "user"` chunk.
 
 Editing `description` **overwrites** it. To append, read first:
 
@@ -87,7 +89,7 @@ Descriptions accept a subset of HTML and are stored as HTML.
 
 ## Set a custom sticker (badge)
 
-A sticker value must be a **state id**, never free text - `{"stickers":{"<id>":"привет"}}` fails
+For a list (`string`) sticker the value must be a **state id**, never free text - `{"stickers":{"<id>":"привет"}}` fails
 with `For those IDs stickers statuses were not found`. Resolve the names first:
 
 ```bash
@@ -101,11 +103,15 @@ carries the built-in `deadline` / `assignee` / `stopwatch` toggles).
 
 Sprint stickers live at `/sprint-stickers` and their states carry `begin`/`end` dates.
 
-**Not every badge is reachable.** Only `string-stickers` and `sprint-stickers` exist in API v2;
-`/stickers`, `/number-stickers`, `/text-stickers` and friends are 404. Boards can carry stickers of
-other types created in the app - you will see their ids in `board.stickers.custom` and their values
-on tasks (e.g. `"дашборд"`, `"3"`), but `GET /string-stickers/{id}` answers 404 for them and there
-is no way to create or edit them over the API. Say so instead of guessing.
+**Text and numeric stickers: values yes, definitions no.** Only `string-stickers` and
+`sprint-stickers` exist in API v2; `/stickers`, `/number-stickers`, `/text-stickers` and friends are
+404. Stickers of other types created in the app (`text`, `numeric`) show up in
+`board.stickers.custom`, and their **values are ordinary strings** on the task: `GET /tasks/{id}`
+returns them (e.g. `"дашборд"`, `"3"`) and `PUT /tasks/{id} {"stickers":{"<id>":"текст"}}` writes
+them - numbers as strings too. Clearing: `"-"` removed a text value, `"empty"` set a numeric one to
+`""`. What API v2 cannot do is read the sticker itself (`GET /string-stickers/{id}` is 404 - no
+name, no type) or create one. The web script's `get <stickerId>` shows the definition
+(`properties.stickerType`); see `web-api.md`.
 
 ## Create a task the way a human would
 
@@ -116,8 +122,9 @@ python3 scripts/yougile.py tasks create --title "Починить логин" --
 
 - Colours are a fixed set: `task-red`, `task-yellow`, `task-green`, `task-turquoise`, `task-blue`,
   `task-violet`, `task-pink`, `task-gray`, `task-primary`. Anything else is `Неверное значение
-  color` - there is no `task-orange`. **A colour cannot be removed** once set: `null`, `""` and
-  `task-none` are all rejected.
+  color` - there is no `task-orange`. **To remove a colour send `"color": "task-primary"`** - that
+  is "no colour" in the app (verified `task-red` → `task-primary`); `null`, `""` and `task-none`
+  are rejected.
 - `deadline` is `{"deadline": <ms>, "startDate"?: <ms>, "withTime"?: bool}`. The app renders it in
   the viewer's local timezone, so epoch-midnight-UTC shows up as "03:00" in Moscow. For a date with
   no time, send `withTime: false`; for a real time, convert the user's **local** wall clock.
@@ -147,7 +154,7 @@ straight away.
 A real subtask is a **full task**, not a checklist row: it carries its own `description` (newlines
 included) and its own comments via `tasks comment`, and once linked it is issued a project code
 (`ID-3307` while orphaned, `BOT-477` after linking). Closing one is `completed: true` - it has no
-column to move it to. Order cannot be set over the API, so put the sequence in the titles.
+column to move it to. Subtask order cannot be set over the API, so put the sequence in the titles.
 
 ## Build a board
 
@@ -160,8 +167,11 @@ for t in "Готово" "В работе" "Бэклог"; do   # → Бэкло�
 done
 ```
 
-There is no `position`/`order`/`index` field on columns or tasks - ordering cannot be fixed
-afterwards over the API, only by dragging in the app. Say that rather than trying.
+There is no `position`/`order`/`index` field on columns or tasks in API v2. To reorder afterwards
+use the web script: `yougile-web.mjs col-order <boardId> <columnId>...` for columns,
+`card-order <columnId> <taskId>...` / `move-card` for cards in a column, `sort-column` for a one-off
+sort by a sticker (see `web-api.md`). Cards created through API v2 are missing from the column's
+order list (the app shows them on top, newest first) until one of these commands rewrites it.
 
 ## Closing a task
 

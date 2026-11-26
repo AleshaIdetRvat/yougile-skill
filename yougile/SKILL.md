@@ -126,9 +126,28 @@ Create/update bodies also accept `--json '{...}'` for fields the flags do not ex
 - **Nothing is truly deleted** - `--deleted true` is the delete, `--archived true` archives. Prefer
   archiving unless the user asked for deletion, and confirm destructive or mass changes first.
 - **Write actions echo `{"id": ...}` only.** Report what changed in words, not raw JSON.
-- **The API cannot @-mention anyone.** `@Name` in a comment stays plain text - no highlight, no
-  notification. If the user asks to tag someone, post the comment and tell them to add the tag in
-  the app. See `references/recipes.md`.
+- **API v2 cannot @-mention anyone.** `@Name` in a comment stays plain text - no highlight, no
+  notification. For a real mention use the web script: `yougile-web.mjs msg <taskId> "... @<userId>"`
+  (see below and `references/web-api.md`).
+
+## Web protocol (for what API v2 cannot do)
+
+`scripts/yougile-web.mjs` (Node 22+, no deps) drives the **unofficial** internal protocol of the
+YouGile web app: real @mentions, chat participants, card order in a column, one-off sort by
+sticker, column order, editing a sent message, clearing a column colour. Everything else stays on
+`yougile.py`. It has its own key per profile (`~/.yougile/<account>.web.json`, `login <email>` with
+the password on stdin), takes UUIDs only (no `BOT-1526` codes) and has **no server-side
+validation** - read `references/web-api.md` before the first write.
+
+```bash
+yw() { node /abs/path/to/yougile/scripts/yougile-web.mjs --account <name> "$@"; }
+yw whoami                                         # whose key - check before writing
+yw msg <taskId> "Посмотри, @<userId>"             # real mention + adds them to chat participants
+yw card-order <columnId> <taskId> <taskId>        # these cards first, the rest keep order
+yw move-card <taskId> --top                       # or --before/--after <taskId>, --bottom
+yw edit-msg <taskId> <messageKey> "новый текст"
+yw col-color <columnId> none
+```
 
 ## Where to look next
 
@@ -137,6 +156,7 @@ Create/update bodies also accept `--json '{...}'` for fields the flags do not ex
 | `references/auth.md` | no key, key rejected, or a call fails on permissions |
 | `references/recipes.md` | acting on a task: search, comment, stickers, deadlines, subtasks, board layout |
 | `references/api.md` | you need an endpoint, a field shape or an error code the wrappers do not cover |
+| `references/web-api.md` | API v2 cannot do it: mentions, chat participants, card/column order, editing a message, clearing a column colour |
 
 If an endpoint's exact shape is uncertain, the live interactive documentation at
 https://ru.yougile.com/api-v2 is authoritative - check there rather than guessing field names.
@@ -144,6 +164,7 @@ https://ru.yougile.com/api-v2 is authoritative - check there rather than guessin
 ## Portability
 
 The skill only assumes `python3` and network access to the YouGile host; no pip installs, no
-Claude-specific tools. Any agent that can run a shell command can use it. Without a shell, an agent
+Claude-specific tools. Any agent that can run a shell command can use it. Only the
+optional web-protocol script (`yougile-web.mjs`) needs Node 22+. Without a shell, an agent
 can still work from `references/api.md` and issue plain HTTP requests with
 `Authorization: Bearer <key>`.

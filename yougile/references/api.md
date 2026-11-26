@@ -89,8 +89,9 @@ A task always belongs to a column. Subtasks are tasks referenced through the par
 
 There is no `position` / `order` / `index` field. Columns come back newest-first and the board
 renders them in that order, so a newly created column appears **at the far left**. Create them in
-reverse of the desired left-to-right order; existing order can only be changed by dragging in the
-app.
+reverse of the desired left-to-right order; existing order can be changed by dragging in the app or
+with the web script (`yougile-web.mjs col-order`, see `web-api.md`). `color` sets a colour 1..16 but
+cannot clear it - that too only via the web script (`col-color <id> none`).
 
 ## 6. Tasks
 
@@ -125,8 +126,8 @@ Task fields worth knowing:
 | `timeTracking` | object | `{"plan": <hours>, "work": <hours>}` |
 | `checklists` | array | `[{"title":"...","items":[{"title":"...","isCompleted":false}]}]` |
 | `subtasks` | string[] | ids of child tasks; **replaced** wholesale on `PUT`. A child created without `columnId` lives only inside the parent; one that has a `columnId` also stays a card on the board |
-| `stickers` | object | `{"<stickerId>":"<stateId>"}`; **merged** per key on `PUT`. The value must be a real state id - free text is rejected with `For those IDs stickers statuses were not found`. Clear one with `""` or `null` |
-| `color` | string | one of `task-red`, `task-yellow`, `task-green`, `task-turquoise`, `task-blue`, `task-violet`, `task-pink`, `task-gray`, `task-primary`. No `task-orange`, and a colour cannot be cleared - `null`, `""` and `task-none` are all rejected |
+| `stickers` | object | `{"<stickerId>":"<value>"}`; **merged** per key on `PUT`. For a list (`string`) sticker the value must be a real state id - free text is rejected with `For those IDs stickers statuses were not found`; for a text/numeric sticker it is a plain string (`"42"`). Clear one with `""` or `null` |
+| `color` | string | one of `task-red`, `task-yellow`, `task-green`, `task-turquoise`, `task-blue`, `task-violet`, `task-pink`, `task-gray`, `task-primary`. No `task-orange`. `task-primary` is "no colour" - send it to clear; `null`, `""` and `task-none` are rejected |
 | `idTaskCommon` / `idTaskProject` | string | human-readable codes shown in the UI |
 
 All timestamps are Unix epoch **milliseconds**, and the app renders them in the viewer's local
@@ -134,7 +135,8 @@ timezone - epoch midnight UTC shows as "03:00" in Moscow. Use `withTime: false` 
 deadline; convert the user's local wall clock for a timed one.
 
 `assigned` and `checklists` are replaced wholesale on `PUT` too; only `stickers` merges. There is
-no `parentId` field and no way to order tasks within a column.
+no `parentId` field and no way to order tasks within a column in API v2 (the web script does it:
+`card-order`, `move-card`, see `web-api.md`).
 
 `archived: true` does **not** hide a task from `GET /tasks` - filter it out yourself. Only
 `deleted: true` hides it, and `includeDeleted=true` brings it back.
@@ -160,10 +162,10 @@ A task's discussion is a chat whose id equals the task id.
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/chats/{taskId}/messages` | query: `limit`, `offset`, `includeSystem` |
-| POST | `/chats/{taskId}/messages` | `{"text":"...", "textHtml"?: "...", "label"?: "..."}`; no way to @-mention - `properties`/`mentions` are rejected, `@Name` stays plain text |
+| POST | `/chats/{taskId}/messages` | `{"text":"...", "textHtml"?: "...", "label"?: "..."}`; no way to @-mention - `properties`/`mentions` are rejected, `@Name` stays plain text (real mentions: web script `msg`) |
 | GET | `/chats/{taskId}/messages/{messageId}` | |
 | POST | `/upload-file` | multipart, field `file`; returns `{"url": "/user-data/<id>/<name>"}`. Attach to a message as a line `/root/#file:<url>` in `text` |
-| PUT | `/chats/{taskId}/messages/{messageId}` | `{"deleted": true}`, `label`; **`text`/`textHtml` are rejected** - a sent message cannot be edited |
+| PUT | `/chats/{taskId}/messages/{messageId}` | `{"deleted": true}`, `label`; **`text`/`textHtml` are rejected** - API v2 cannot edit a sent message (web script `edit-msg` can) |
 
 ## 8. Users and departments
 
@@ -182,22 +184,25 @@ A task's discussion is a chat whose id equals the task id.
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET/POST | `/group-chats` | group chats; `PUT /group-chats/{id}` to rename/archive |
-| GET/POST | `/string-stickers` | text stickers, states inside `states[]` |
+| GET/POST | `/string-stickers` | list stickers (pick one of named states), states inside `states[]` |
 | GET/PUT | `/string-stickers/{id}` | |
 | GET/POST | `/sprint-stickers` | sprint stickers; states carry `begin`/`end` |
+| GET/POST | `/webhooks` | `{"url":"https://...","event":"task-*"}` - subscribe to events |
+| PUT | `/webhooks/{id}` | enable/disable, change url |
 
 Only these two sticker types exist in API v2 - `/stickers`, `/number-stickers`, `/text-stickers`,
-`/date-stickers` and similar guesses all 404. Boards can carry badges of other types created in the
-app: their ids show up in `board.stickers.custom` and their values on tasks (e.g. `"дашборд"`,
-`"3"`), but `GET /string-stickers/{id}` answers 404 for them and the API cannot read, create or
-edit them. A sticker is only visible on a board if that board enables it:
-`PUT /boards/{id}` with `{"stickers":{"custom":{"<stickerId>":true}}}`.
+`/date-stickers` and similar guesses all 404. Boards can carry stickers of other types created in the
+app (`text`, `numeric`): their ids show up in `board.stickers.custom`, and their **values** are plain
+strings on the task - `GET /tasks/{id}` returns them (e.g. `"дашборд"`, `"3"`) and
+`PUT /tasks/{id} {"stickers":{"<id>":"текст"}}` writes them (numbers as strings). The sticker
+**definition** (name, type) is not reachable: `GET /string-stickers/{id}` answers 404 and there is
+no endpoint to create one; the web script's `get <stickerId>` reads it. A sticker is only visible on
+a board if that board enables it: `PUT /boards/{id}` with
+`{"stickers":{"custom":{"<stickerId>":true}}}`.
 
 Chat messages accept `textHtml` alongside `text`: the app renders the HTML, while `text` is the
 plain fallback and is shown **verbatim** - HTML put into `text` appears as raw tags. Reading a message back returns only `text`, so formatting looks dropped when it is
 not. `label` pins a short tag on the message.
-| GET/POST | `/webhooks` | `{"url":"https://...","event":"task-*"}` - subscribe to events |
-| PUT | `/webhooks/{id}` | enable/disable, change url |
 
 Webhooks POST the event payload to your URL; useful events cover task created/updated/moved and
 chat messages. Check the live docs for the current event list before relying on a specific name.
