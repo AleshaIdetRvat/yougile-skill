@@ -143,6 +143,7 @@ validation** - read `references/web-api.md` before the first write.
 yw() { node /abs/path/to/yougile/scripts/yougile-web.mjs --account <name> "$@"; }
 yw whoami                                         # whose key - check before writing
 yw msg <taskId> "Посмотри, @<userId>"             # real mention + adds them to chat participants
+yw order <columnId|boardId>                    # read: cards (columns) in display order, JSON
 yw card-order <columnId> <taskId> <taskId>        # these cards first, the rest keep order
 yw move-card <taskId> --top                       # or --before/--after <taskId>, --bottom
 yw edit-msg <taskId> <messageKey> "новый текст"

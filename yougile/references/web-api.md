@@ -8,7 +8,7 @@ not an official API. Use it only for what public API v2 cannot do:
 | --- | --- |
 | real @mention (highlighted, notifies the person) | `msg` |
 | add/remove a chat participant (who gets notifications) | `subscribe` |
-| card order inside a column | `card-order`, `move-card` |
+| card order inside a column (read and write) | `order`, `card-order`, `move-card` |
 | one-off "sort tasks by sticker" | `sort-column` |
 | column order on a board | `col-order` |
 | edit a message already sent | `edit-msg` |
@@ -46,6 +46,7 @@ task codes like `BOT-1526` are not in the web snapshot - resolve one with
 Data layout the commands rely on:
 
 - Projects, boards, columns and tasks are all `Hub` objects; `location` is the parent id.
+- The public API lists tasks of a column in its own order, not the one on the board (checked 26.11 on a 70-card column). For display order read `order`.
 - Order of cards in a column (and of columns on a board) = `Tag{title:".order", location:<container>}`
   + `Connections{from:<tag>}`, array `modLists[<container>]`.
 - Chat participants: one company-wide `Connections` from `Tag{title:"notify"}`, `modLists[<taskId>]`
@@ -83,6 +84,7 @@ yw edit-msg <taskId> <messageKey> "новый текст"
 yw subscribe <taskId> <userId>                 # add to chat participants; --off removes
 
 # order
+yw order <columnId|boardId>                    # read: cards (columns) in display order, JSON
 yw card-order <columnId> <taskId> <taskId>     # these first, in this order; the rest keep order
 yw move-card <taskId> --before <taskId>        # or --after <taskId> | --top | --bottom
 yw col-order <boardId> <columnId> <columnId>   # these first (leftmost), in this order

@@ -51,6 +51,7 @@ chat:
                                     add/remove a chat participant (gets notifications)
 
 order:
+  order <columnId|boardId>          print cards of a column (columns of a board) in display order, JSON
   card-order <columnId> <taskId>... put these cards first, in this order; the rest keep order
   move-card <taskId> (--before <taskId> | --after <taskId> | --top | --bottom)
   col-order <boardId> <columnId>... put these columns first (left), in this order
@@ -200,7 +201,7 @@ if (cmd === 'login') {
   process.exit(0);
 }
 
-const KNOWN = ['whoami', 'get', 'msg', 'edit-msg', 'subscribe', 'card-order', 'move-card', 'col-order', 'sort-column', 'color', 'col-color', 'sticker', 'board-sticker'];
+const KNOWN = ['whoami', 'get', 'order', 'msg', 'edit-msg', 'subscribe', 'card-order', 'move-card', 'col-order', 'sort-column', 'color', 'col-color', 'sticker', 'board-sticker'];
 if (!KNOWN.includes(cmd)) { console.error(HELP); die('unknown command: ' + cmd); }
 
 // ---- snapshot helpers ----
@@ -308,6 +309,12 @@ switch (cmd) {
     const next = f1('off') ? cur.filter(x => x !== uid) : [...new Set([...cur, uid])];
     const ok = await commit(c, { [nc.id]: { plus: [[['to', taskId], 1], [['modLists', taskId], next]] } });
     done(ok, `${f1('off') ? 'Removed' : 'Added'} ${name} ${f1('off') ? 'from' : 'to'} chat participants of "${task.title}"; now: ${next.map(u => accName(c, u) || u).join(', ') || '(none)'}`);
+    break;
+  }
+  case 'order': { // read-only: display order of cards in a column (or columns on a board), JSON
+    const [cont] = pos; if (!cont) die('usage: order <columnId|boardId>');
+    const [c] = find(cont); const l = merged([], orderObj(c, cont).list, children(c, cont));
+    console.log(JSON.stringify(l.map(id => ({ id, title: title(c, id) }))));
     break;
   }
   case 'card-order': {
